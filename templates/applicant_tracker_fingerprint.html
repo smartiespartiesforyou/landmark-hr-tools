@@ -409,7 +409,7 @@ window.deleteApplicant = id => {
 function emailTypes(a) {
     const first = (a.name || 'Applicant').trim().split(/\s+/)[0];
     const positionLower = applicantDepartment(a).toLowerCase();
-    const supervisor = positionLower.includes('cna') || positionLower.includes('certified nursing assistant')
+    const supervisor = positionLower.includes('cna') || positionLower.includes('certified nursing assistant') || /^sun(?:shine\s*aides?)?$/.test(positionLower)
         ? 'Lolita Williams'
         : positionLower.includes('hsk') || positionLower.includes('housekeep')
         ? 'Larry McCray'
