@@ -165,7 +165,11 @@
     <div class="dialog-head"><h2>AD-303 / AD-304 Forms</h2><button type="button" class="light" id="closeAdverseForms">Close</button></div>
     <div class="dialog-body">
         <p id="adverseApplicant"></p>
-        <p>Choose the form to prepare:</p>
+        <div class="grid">
+            <div><label for="preAdverseLetterDate">AD-303 letter date</label><input type="date" id="preAdverseLetterDate"></div>
+            <div><label for="finalAdverseMailDate">AD-304 planned mailing date</label><input type="date" id="finalAdverseMailDate"></div>
+        </div>
+        <p class="hint">You can prepare either letter here. After you send it, record the actual sent date under Update.</p>
         <label><input type="checkbox" id="includeReviewForms" checked> Include the three Right to Review forms in the prepared PDF (4 additional pages)</label>
         <p class="hint">Corporate update dated November 16, 2026: background results are available for applicant pickup at the facility. Do not mail background results. These attachments are blank challenge/review forms.</p>
         <div class="actions">
@@ -208,6 +212,7 @@ let emailDraft = null;
 
 const $ = id => document.getElementById(id);
 const todayText = () => new Date().toLocaleDateString();
+const localDateValue = (date = new Date()) => [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
 const printTimestampText = () => new Date().toLocaleString([], {year:'numeric', month:'numeric', day:'numeric', hour:'numeric', minute:'2-digit'});
 const esc = value => String(value ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const fmtDate = value => value ? new Date(value + 'T12:00:00').toLocaleDateString() : '';
@@ -445,7 +450,7 @@ We will contact you by email when the next step is ready.
 
 Thank you,
 Landmark South Nursing and Rehabilitation Center`},
-        {id:'employment_offer', label:'Employment Offer / Orientation', subject:'Employment Offer and Orientation Information', body:offerBody},
+        {id:'employment_offer', label:'Employment Offer / Orientation', subject:'Employment Offer and Orientation Information — MUST REPLY TO THIS EMAIL TO HOLD ORIENTATION SPOT', body:offerBody},
         {id:'background_information', label:'Request Background Information', subject:'Action Required: Additional Background Information', body:`Hello ${first},
 
 Your background check requires additional information before your application can be considered further. It is your responsibility to provide official documentation pertaining to the reported record, such as the final court disposition or other relevant court documents.
@@ -466,14 +471,12 @@ Thank you,
 Landmark South Nursing and Rehabilitation Center`}
     ];
 
-    const backgroundIssue = a.fingerprintResult === 'Record Found' || ['Management Review Required','Pre-Adverse Action Process'].includes(a.backgroundReview) || a.preAdverseSentDate;
-    if (backgroundIssue) {
-        options.push({
-            id:'pre_adverse',
-            label:'AD-303 Pre-Adverse Action Email',
-            subject:'Important Notice Regarding Your Background Check',
-            attachments:'BEFORE SENDING: Have the Administrator complete AD-303. Include its FCRA rights pages and the three Right to Review forms. Per the November 16, 2026 corporate update, do not mail background results; advise the applicant that a copy is available for pickup at the facility.',
-            body:`Hello ${first},
+    options.push({
+        id:'pre_adverse',
+        label:'AD-303 Pre-Adverse Action Email',
+        subject:'Important Notice Regarding Your Background Check',
+        attachments:'BEFORE SENDING: Have the Administrator complete AD-303. Include its FCRA rights pages and the three Right to Review forms. Per the November 16, 2026 corporate update, do not mail background results; advise the applicant that a copy is available for pickup at the facility.',
+        body:`Hello ${first},
 
 Please review the attached Pre-Adverse Action Letter (AD-303), Summary of Your Rights Under the Fair Credit Reporting Act, and Right to Review forms. You may obtain a copy of your background results by stopping by the facility. Background results are not included with this notice.
 
@@ -483,15 +486,14 @@ Please review the materials carefully and notify us promptly if you believe any 
 
 Thank you,
 Landmark South Nursing and Rehabilitation Center`
-        });
-    }
+    });
 
     if (a.managementDecision === 'Do Not Hire' || a.finalAdverseSentDate) {
         options.push({
             id:'final_adverse',
             label:'AD-304 Final Adverse Action Email',
             subject:'Final Notice Regarding Your Application',
-            attachments:'BEFORE SENDING: Attach the completed AD-304 Adverse Action Letter and, if selected, the three Right to Review forms. Do not mail background results; copies are available for applicant pickup. The tracker will prevent this email from opening until 5 business days have elapsed after the recorded AD-303 date.',
+            attachments:'BEFORE SENDING: Attach the completed AD-304 Adverse Action Letter and, if selected, the three Right to Review forms. Do not mail background results; copies are available for applicant pickup.',
             body:`Hello ${first},
 
 Please review the attached Adverse Action Letter (AD-304) regarding the final decision on your application for employment.
@@ -526,10 +528,6 @@ window.showEmailMenu = id => {
         alert('Enter the pay rate and first orientation date before creating the offer email.');
         return;
     }
-    if (selected.id === 'pre_adverse' && !['Record Found'].includes(a.fingerprintResult) && !['Management Review Required','Pre-Adverse Action Process'].includes(a.backgroundReview)) {
-        alert('Record the background issue or management review status before creating the AD-303 email.');
-        return;
-    }
     if (selected.id === 'final_adverse') {
         if (a.managementDecision !== 'Do Not Hire') {
             alert('Management decision must be recorded as Do Not Hire before creating the AD-304 email.');
@@ -539,7 +537,6 @@ window.showEmailMenu = id => {
             alert('Record the AD-303 pre-adverse sent date before creating the AD-304 email.');
             return;
         }
-        const elapsed = businessDaysElapsed(a.preAdverseSentDate);
         if (!adverseReviewReady(a.preAdverseSentDate)) {
             alert(`STOP: AD-304 review date is ${adverseReviewDateText(a.preAdverseSentDate)}. At least five business days and the eight-calendar-day buffer must pass; also verify holidays.`);
             return;
@@ -564,7 +561,7 @@ window.showEmailMenu = id => {
 
 $('applicantForm').addEventListener('submit', e => {
     e.preventDefault(); const id = $('applicantId').value; const old = applicants.find(a => a.id === id);
-    const record = {id: id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), createdAt: old?.createdAt || new Date().toISOString()};
+    const record = {...old, id: id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), createdAt: old?.createdAt || new Date().toISOString()};
     fields.forEach(f => record[f] = $(f).value.trim());
     record.emailLog = old?.emailLog || {};
     record.updatedAt = new Date().toISOString();
@@ -590,15 +587,16 @@ $('markEmailSent').onclick = () => {
         : `Confirm that you sent ${emailDraft.label} to ${a.name}.`;
     if (!confirm(question)) return;
     a.emailLog = a.emailLog || {};
-    a.emailLog[emailDraft.id] = new Date().toISOString();
-    if (emailDraft.id === 'employment_offer' && !a.offerSentDate) a.offerSentDate = new Date().toISOString().slice(0,10);
+    const sentAt = new Date();
+    a.emailLog[emailDraft.id] = sentAt.toISOString();
+    if (emailDraft.id === 'employment_offer' && !a.offerSentDate) a.offerSentDate = localDateValue(sentAt);
     if (emailDraft.id === 'background_information') a.backgroundReview = 'Applicant Documentation Needed';
     if (emailDraft.id === 'pre_adverse') {
         a.backgroundReview = 'Pre-Adverse Action Process';
-        if (!a.preAdverseSentDate) a.preAdverseSentDate = new Date().toISOString().slice(0,10);
+        if (!a.preAdverseSentDate) a.preAdverseSentDate = localDateValue(sentAt);
     }
     if (emailDraft.id === 'final_adverse') {
-        if (!a.finalAdverseSentDate) a.finalAdverseSentDate = new Date().toISOString().slice(0,10);
+        if (!a.finalAdverseSentDate) a.finalAdverseSentDate = localDateValue(sentAt);
     }
     if (emailDraft.id === 'not_selected') a.manualClose = 'Not Selected';
     a.updatedAt = new Date().toISOString();
@@ -749,7 +747,9 @@ window.showAdverseForms = id => {
     const a=applicants.find(x=>x.id===id); if(!a)return;
     adverseApplicantId=id;
     $('adverseApplicant').textContent=a.name || 'Applicant';
-    adverseFormMessage('Select AD-303 or AD-304 to check requirements and prepare the original corporate PDF.');
+    $('preAdverseLetterDate').value = a.preAdverseSentDate || localDateValue();
+    $('finalAdverseMailDate').value = a.finalAdversePlannedMailDate || a.finalAdverseSentDate || '';
+    adverseFormMessage('');
     clearAdversePreview();
     $('adverseFormsDialog').showModal();
 };
@@ -762,24 +762,20 @@ async function printAdverseForms(id, which) {
     if(!a.applicantStreet||!a.applicantCity||!a.applicantState||!a.applicantZip) {
         adverseFormMessage('First open Update and complete the applicant mailing address.');return;
     }
-    if(which==='303' && a.fingerprintResult!=='Record Found' && !['Management Review Required','Pre-Adverse Action Process'].includes(a.backgroundReview)) {
-        adverseFormMessage('Record the background review requiring AD-303 before preparing the letter.');return;
-    }
+    const agency = reportingAgencyFor(a);
     if(which==='304') {
-        if(a.managementDecision!=='Do Not Hire'||!a.preAdverseSentDate||!adverseReviewReady(a.preAdverseSentDate)) {
-            adverseFormMessage('AD-304 requires a Do Not Hire decision and five business days after the recorded AD-303 notice. Independently verify holidays, any dispute and Administrator approval.');return;
-        }
-        const agency = reportingAgencyFor(a);
         if(!agency.agencyName||!agency.agencyAddress||!agency.agencyPhone) {
             adverseFormMessage('Enter the consumer reporting agency name, mailing address and phone exactly as verified for this report.');return;
         }
     }
-    const sentDate = which === '303' ? a.preAdverseSentDate : a.finalAdverseSentDate;
-    const sentDateLabel = which === '303' ? 'Pre-adverse notice sent' : 'Final adverse notice sent';
-    if (!sentDate || !/^\d{4}-\d{2}-\d{2}$/.test(sentDate) || Number.isNaN(new Date(sentDate+'T12:00:00').getTime())) {
-        adverseFormMessage('First open Update and enter the "'+sentDateLabel+'" date you want on AD-'+which+'.'); return;
+    const dateInput = $(which === '303' ? 'preAdverseLetterDate' : 'finalAdverseMailDate');
+    const dateValue = dateInput.value;
+    if (!dateValue || !dateInput.validity.valid) {
+        adverseFormMessage(which === '303' ? 'Enter the AD-303 letter date.' : 'Enter the AD-304 planned mailing date.');
+        dateInput.focus();
+        return;
     }
-    const letterDate = fmtDate(sentDate);
+    const letterDate = fmtDate(dateValue);
     try {
         $('prepare303').disabled = $('prepare304').disabled = true;
         adverseFormMessage('Loading original AD-'+which+' PDF…');
@@ -801,7 +797,6 @@ async function printAdverseForms(id, which) {
             set('As you are aware part of',a.facilityLegalName||'Landmark South Nursing and Rehabilitation Center');
             form.getCheckBox('Check Box4').check();
         } else {
-            const agency = reportingAgencyFor(a);
             const lines=[agency.agencyName,agency.agencyAddress,agency.agencyPhone].filter(Boolean);
             const keys=[
                 'report which we obtained from the consumer reporting agency listed below 1',
@@ -819,6 +814,11 @@ async function printAdverseForms(id, which) {
             await appendRightToReviewForms(pdf);
         }
         const bytes=await pdf.save();
+        if (which === '304' && a.finalAdversePlannedMailDate !== dateValue) {
+            a.finalAdversePlannedMailDate = dateValue;
+            a.updatedAt = new Date().toISOString();
+            saveApplicants();
+        }
         const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
         if(adverseDownloadUrl) URL.revokeObjectURL(adverseDownloadUrl);
         adverseDownloadUrl=url;
@@ -831,7 +831,7 @@ async function printAdverseForms(id, which) {
         $('adverseFormsDialog').showModal();
         const packetNote = includeReviewForms ? ' The three Right to Review forms are included (4 additional pages).' : ' The Right to Review forms are not included; use the links above to print them separately.';
         if(which==='303') adverseFormMessage('Original six-page AD-303 is ready, including its FCRA rights pages.'+packetNote+' Review all fields, obtain Administrator signature and record the actual date sent. Per the November 16 corporate update, do not mail background results; advise the applicant that a copy is available for pickup at the facility.');
-        else adverseFormMessage('Original AD-304 is ready.'+packetNote+' Verify the reporting agency details, review with the Administrator and record the actual date sent. Do not mail background results; copies are available for applicant pickup.');
+        else adverseFormMessage('Original AD-304 is ready to print for '+letterDate+'.'+packetNote+' Confirm the mailing date and final decision with the Administrator before mailing. Record the actual sent date under Update after mailing. Do not mail background results; copies are available for applicant pickup.');
     } catch(err) {
         adverseFormMessage('The original form could not be filled: '+err.message+'. Please confirm you selected the original writable PDF and try again.');
     } finally {
