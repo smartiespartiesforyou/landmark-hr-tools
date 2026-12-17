@@ -78,6 +78,7 @@
 
     <div class="toolbar">
         <button id="newBtn">+ New Applicant</button>
+        <button class="secondary" id="orientationRosterBtn">Print Orientation Roster</button>
         <button class="secondary" id="printBtn">Print Applicant Report</button>
         <button class="light" id="exportBtn">Export Backup</button>
         <label class="button light" style="display:inline-block;margin:0">Import Backup<input id="importFile" type="file" accept="application/json" hidden></label>
@@ -150,6 +151,17 @@
         <div class="email-box" id="emailBody"></div>
     </div>
     <div class="dialog-foot"><button class="light" id="copyEmail">Copy Email</button><button class="secondary" id="markEmailSent">Mark as Sent</button><button id="openEmail">Open in Email</button></div>
+</dialog>
+
+<dialog id="orientationRosterDialog" aria-labelledby="orientationRosterTitle">
+    <div class="dialog-head"><h2 id="orientationRosterTitle">Print Orientation Roster</h2><button type="button" class="light" id="closeOrientationRoster">Close</button></div>
+    <form id="orientationRosterForm">
+        <div class="dialog-body grid">
+            <div><label for="orientationRosterDate">Orientation date</label><input id="orientationRosterDate" type="date" required></div>
+            <div><label for="orientationRosterDepartment">Department</label><select id="orientationRosterDepartment"></select></div>
+            <div style="align-self:end"><button type="submit">Print Orientation Roster</button></div>
+        </div>
+    </form>
 </dialog>
 
 <dialog id="printDialog">
@@ -665,6 +677,56 @@ const supervisorKey = [
     ['Offer Sent—Waiting for Reply','Awaiting the applicant’s response.'],
     ['Hired','Applicant attended orientation.']
 ];
+function scheduledOrientationDate(applicant) {
+    const [status] = statusFor(applicant);
+    if (status === 'Hired') return '';
+
+    const clearedAfterReview = !applicant.manualClose && !applicant.finalAdverseSentDate &&
+        applicant.managementDecision === 'Cleared to Continue' &&
+        (status === 'Cleared After Review' || applicant.backgroundReview === 'Cleared After Review') &&
+        applicant.offerReply === 'Accepted';
+    if (status !== 'Orientation Scheduled' && status !== 'Second Orientation Scheduled' && !clearedAfterReview) return '';
+
+    const date = applicant.orientation2 || applicant.orientation1;
+    const result = applicant.orientation2 ? applicant.orientation2Result : applicant.orientation1Result;
+    return !result || result === 'Scheduled' ? (date || '') : '';
+}
+
+function openOrientationRoster() {
+    const today = localDateValue();
+    const nextDate = applicants.map(scheduledOrientationDate).filter(date => date >= today).sort()[0];
+    $('orientationRosterDate').value = nextDate || today;
+    $('orientationRosterDepartment').innerHTML = $('printDepartment').innerHTML;
+    $('orientationRosterDialog').showModal();
+}
+
+function printOrientationRoster(event) {
+    event.preventDefault();
+    const date = $('orientationRosterDate').value;
+    if (!date) return;
+
+    const department = $('orientationRosterDepartment').value;
+    const attendees = applicants.filter(applicant =>
+        scheduledOrientationDate(applicant) === date && (!department || applicantDepartment(applicant) === department)
+    ).sort((first, second) =>
+        applicantDepartment(first).localeCompare(applicantDepartment(second)) ||
+        String(first.name || '').localeCompare(String(second.name || ''))
+    );
+    const rows = attendees.map(applicant =>
+        `<tr><td>${esc(applicant.name)}</td><td>${esc(applicantDepartment(applicant))}</td><td>${esc(applicant.shift)}</td></tr>`
+    ).join('');
+    $('printArea').innerHTML = `<h1>Orientation Roster</h1>
+        <div class="print-date">${esc(fmtDate(date))} — ${esc(department || 'All departments')}</div>
+        <table><thead><tr><th>Name</th><th>Department</th><th>Shift</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="3">No applicants scheduled for this date and department.</td></tr>'}</tbody></table>`;
+    $('orientationRosterDialog').close();
+    window.print();
+}
+
+$('orientationRosterBtn').onclick = openOrientationRoster;
+$('closeOrientationRoster').onclick = () => $('orientationRosterDialog').close();
+$('orientationRosterForm').addEventListener('submit', printOrientationRoster);
+
 $('runPrint').onclick = () => {
     const department = $('printDepartment').value;
     const rows = applicants.filter(a => (!department || applicantDepartment(a) === department));
